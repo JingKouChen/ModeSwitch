@@ -37,7 +37,7 @@ namespace ModeSwitch
             grid.SetColumnSpan(heading, 2);
             grid.Controls.Add(subtitle, 0, 1);
             grid.SetColumnSpan(subtitle, 2);
-            string[] names = { "音频输出", "麦克风输入", "NVIDIA 数据统计", "NVIDIA 即时重放" };
+            string[] names = { L.T("音频输出", "Audio output"), L.T("麦克风输入", "Microphone"), L.T("NVIDIA 数据统计", "NVIDIA statistics"), L.T("NVIDIA 即时重放", "NVIDIA Instant Replay") };
             for (int i = 0; i < names.Length; i++)
             {
                 grid.Controls.Add(Line(names[i], true), 0, i + 2);

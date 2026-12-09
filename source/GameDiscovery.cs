@@ -26,6 +26,7 @@ namespace ModeSwitch
         private readonly Dictionary<string,DetectedGame> cache = new Dictionary<string,DetectedGame>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string,DetectedGame> epic = new Dictionary<string,DetectedGame>(StringComparer.OrdinalIgnoreCase);
         private DateTime refresh;
+        private bool cachedInEnglish;
         private static readonly uint Own = GetCurrentProcessId();
 
         internal List<DetectedGame> Scan()
@@ -34,8 +35,9 @@ namespace ModeSwitch
             var active = WindowsProcesses.ActiveWindow();
             AddWindow(windows,active);
             EnumWindows(delegate(IntPtr hwnd, IntPtr arg) { AddWindow(windows,hwnd); return true; },IntPtr.Zero);
-            if (DateTime.UtcNow >= refresh)
+            if (DateTime.UtcNow >= refresh || cachedInEnglish!=L.English)
             {
+                cachedInEnglish=L.English;
                 refresh = DateTime.UtcNow.AddMinutes(3);
                 cache.Clear(); epic.Clear();
                 ReadEpic(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),@"Epic\EpicGamesLauncher\Data\Manifests"));
@@ -69,7 +71,7 @@ namespace ModeSwitch
         {
             string title;
             return Known.TryGetValue(exe,out title) ? new DetectedGame { Key="known:"+exe.ToLowerInvariant(),Title=title,
-                Executable=exe,Reason="已知游戏主程序" } : null;
+                Executable=exe,Reason=L.T("已知游戏主程序", "Known game executable") } : null;
         }
 
         internal DetectedGame Identify(string path)
@@ -99,12 +101,12 @@ namespace ModeSwitch
                     string id=Vdf(data,"appid"), title=Vdf(data,"name");
                     if (id=="431960" || !Regex.IsMatch(id,@"^\d{1,12}$")) return null;
                     return new DetectedGame {Key="steam:"+id, Title=String.IsNullOrWhiteSpace(title)?stem:title, Executable=exe,
-                        Reason="Steam 安装清单和游戏运行文件"};
+                        Reason=L.T("Steam 安装清单和游戏运行文件", "Steam manifest and runtime files")};
                 }
                 break;
             }
             return unity || unreal ? new DetectedGame {Key="path:"+path.ToLowerInvariant(),Title=stem,Executable=exe,
-                Reason=unity?"Unity 播放器和同名游戏数据":"Unreal 发布程序和游戏资源"} : null;
+                Reason=unity?L.T("Unity 播放器和同名游戏数据", "Unity player and matching game data"):L.T("Unreal 发布程序和游戏资源", "Unreal shipping executable and game assets")} : null;
         }
 
         private static string Vdf(string input,string field)
@@ -133,7 +135,7 @@ namespace ModeSwitch
                         }
                         string path=Path.GetFullPath(Path.Combine(root,launch));
                         if (!path.StartsWith(Path.GetFullPath(root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase)) continue;
-                        epic[path]=new DetectedGame {Key="epic:"+app,Title=title==""?app:title,Executable=Path.GetFileName(path),Reason="Epic 安装清单中的启动程序"};
+                        epic[path]=new DetectedGame {Key="epic:"+app,Title=title==""?app:title,Executable=Path.GetFileName(path),Reason=L.T("Epic 安装清单中的启动程序", "Epic manifest launch executable")};
                     }
                     catch (Exception ex) { if (!(ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException ||
                         ex is NotSupportedException || ex is InvalidOperationException)) throw; }

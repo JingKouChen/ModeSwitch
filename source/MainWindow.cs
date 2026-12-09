@@ -15,6 +15,7 @@ namespace ModeSwitch
         private readonly WindowsProcesses processes = new WindowsProcesses();
         private RuleEngine engine = new RuleEngine();
         private Configuration config;
+        private readonly string configPath;
         private readonly Timer timer = new Timer { Interval = 750 };
         private readonly NotifyIcon tray;
         private RuleToast toast;
@@ -35,14 +36,17 @@ namespace ModeSwitch
         private DateTime nextAudio, nextNvidia;
         private string configNotice, monitorNotice;
 
-        internal MainWindow(bool startInTray)
+        internal MainWindow(bool startInTray, string configPath=null)
         {
-            config = ConfigFile.Load(out configNotice);
+            this.configPath=configPath;
+            config = ConfigFile.Load(out configNotice,configPath);
+            L.Use(config.Language);
+            Notices.Preferences=config;
             UpdatePackage.CleanOld();
-            Text = "模式切换";
+            Text = L.T("模式切换", "ModeSwitch");
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(684, 440);
-            MinimumSize = new Size(620, 465);
+            ClientSize = new Size(870, 465);
+            MinimumSize = new Size(790, 501);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             Padding = new Padding(24);
@@ -53,17 +57,7 @@ namespace ModeSwitch
             Icon = icon;
             Build();
 
-            var context = new ContextMenuStrip();
-            context.Items.Add("打开模式切换", null, delegate { OpenWindow(); });
-            context.Items.Add("游戏模式", null, delegate { OpenWindow(); Manual(Mode.Game); });
-            context.Items.Add("日常模式", null, delegate { OpenWindow(); Manual(Mode.Daily); });
-            context.Items.Add(new ToolStripSeparator());
-            var auto = new ToolStripMenuItem("自动进程规则") { Checked = config.AutoSwitch };
-            context.Opening += delegate { auto.Checked = config.AutoSwitch; };
-            auto.Click += delegate { config.AutoSwitch = !config.AutoSwitch; Save(); Sync(true); };
-            context.Items.Add(auto);
-            context.Items.Add("退出", null, delegate { UpdateAtExit(); exiting = true; Close(); });
-            tray = new NotifyIcon { Icon = icon ?? SystemIcons.Application, Text = Text, ContextMenuStrip = context };
+            tray = new NotifyIcon { Icon = icon ?? SystemIcons.Application, Text = Text, ContextMenuStrip = TrayMenu() };
             tray.DoubleClick += delegate { OpenWindow(); };
 
             if (startInTray) Opacity = 0;
@@ -88,6 +82,44 @@ namespace ModeSwitch
             };
         }
 
+        private ContextMenuStrip TrayMenu()
+        {
+            var context = new ContextMenuStrip();
+            context.Items.Add(L.T("打开模式切换", "Open ModeSwitch"), null, delegate { OpenWindow(); });
+            context.Items.Add(L.T("游戏模式", "Gaming mode"), null, delegate { OpenWindow(); Manual(Mode.Game); });
+            context.Items.Add(L.T("日常模式", "Daily mode"), null, delegate { OpenWindow(); Manual(Mode.Daily); });
+            context.Items.Add(new ToolStripSeparator());
+            var auto = new ToolStripMenuItem(L.T("自动进程规则", "Automatic process rules")) { Checked = config.AutoSwitch };
+            context.Opening += delegate { auto.Checked = config.AutoSwitch; };
+            auto.Click += delegate { config.AutoSwitch = !config.AutoSwitch; Save(); Sync(true); };
+            context.Items.Add(auto);
+            context.Items.Add(L.T("退出", "Exit"), null, delegate { if(UpdateAtExit()) { exiting = true; Close(); } });
+            return context;
+        }
+
+        private void ApplyLanguage()
+        {
+            bool before=L.English;
+            L.Use(config.Language);
+            if(before==L.English) return;
+            Notices.Clear(this);
+            if(prompt!=null) { asked.Remove(prompt.Game.Key); prompt.Close(); }
+            ClearRuleToast();
+            Text=L.T("模式切换", "ModeSwitch");
+            tray.Text=Text;
+            var previous=tray.ContextMenuStrip;
+            tray.ContextMenuStrip=TrayMenu();
+            previous.Dispose();
+            updateStatus=L.T("可拖入本地更新包，也可检查 GitHub 正式版。","Drop a local update or check GitHub for a stable release.");
+            foreach(var label in new[]{current,notice,output,input,stats,replay}) label.Parent.Controls.Remove(label);
+            foreach(Control child in Controls.Cast<Control>().ToArray()) child.Dispose();
+            Build();
+            // Keep the controller and current rule; refresh the localized readings.
+            outputResult=inputResult=null;
+            nextAudio=DateTime.MinValue;
+            if(engine.Current!=null) ShowSelection(true);
+        }
+
         internal void OpenWindow()
         {
             Show();
@@ -109,11 +141,12 @@ namespace ModeSwitch
             var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var title = Style.Label("模式切换");
+            var title = Style.Label(L.T("模式切换", "ModeSwitch"));
             title.Margin = Padding.Empty;
             title.Font = Style.Font(21, FontStyle.Bold);
             header.Controls.Add(title, 0, 0);
-            var navigation = Style.Buttons(Style.Button("进程规则", OpenRules), Style.Button("设置", OpenSettings), Style.Button("软件更新", OpenUpdates));
+            var navigation = Style.Buttons(Style.Button(L.T("运行中的程序","Running programs"), OpenRunningPrograms),
+                Style.Button(L.T("进程规则", "Process rules"), OpenRules), Style.Button(L.T("设置", "Settings"), OpenSettings), Style.Button(L.T("软件更新", "Software update"), OpenUpdates));
             navigation.Margin = new Padding(0, 4, 0, 0);
             header.Controls.Add(navigation, 1, 0);
             layout.Controls.Add(header, 0, 0);
@@ -131,7 +164,7 @@ namespace ModeSwitch
             modes.Controls.Add(ModeCard(Mode.Daily, out daily, new Padding(8, 0, 0, 0)), 1, 0);
             layout.Controls.Add(modes, 0, 2);
 
-            var detailTitle = Style.Label("本次应用");
+            var detailTitle = Style.Label(L.T("本次应用", "Applied settings"));
             detailTitle.Font = Style.Font(10, FontStyle.Bold);
             detailTitle.Margin = new Padding(0, 13, 0, 0);
             layout.Controls.Add(detailTitle, 0, 3);
@@ -139,7 +172,7 @@ namespace ModeSwitch
                 Margin = Padding.Empty, Padding = new Padding(12, 6, 12, 6) };
             detail.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126));
             detail.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            string[] names = { "音频输出", "麦克风输入", "NVIDIA 数据统计", "NVIDIA 即时重放" };
+            string[] names = { L.T("音频输出", "Audio output"), L.T("麦克风输入", "Microphone"), L.T("NVIDIA 数据统计", "NVIDIA statistics"), L.T("NVIDIA 即时重放", "NVIDIA Instant Replay") };
             Label[] values = { output, input, stats, replay };
             for (int i = 0; i < names.Length; i++)
             {
@@ -170,7 +203,7 @@ namespace ModeSwitch
             button.Dock = DockStyle.Fill;
             button.Margin = new Padding(0, 0, 0, 7);
             card.Controls.Add(button, 0, 0);
-            var settings = Style.Button("配置" + NameOf(mode), delegate { OpenProfile(mode); });
+            var settings = Style.Button(L.T("配置", "Configure ") + NameOf(mode), delegate { OpenProfile(mode); });
             settings.Dock = DockStyle.Fill;
             settings.Margin = Padding.Empty;
             card.Controls.Add(settings, 0, 1);
@@ -187,16 +220,18 @@ namespace ModeSwitch
         {
             if (engine.Current != null && engine.Current.Rule != null)
             {
-                confirming = true;
-                try
-                {
-                    var answer = MessageBox.Show(this, "「" + engine.Current.Rule.Name + "」正在自动应用。\r\n\r\n确定切换到「" + NameOf(mode) +
-                        "」？当前规则解除或命中另一条规则后，自动切换会恢复。", "确认手动切换", MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-                    if (answer != DialogResult.Yes) return;
-                }
-                finally { confirming = false; }
+                var message=String.Format(L.T("「{0}」正在自动应用。\r\n\r\n确定切换到「{1}」？命中规则改变后会恢复自动切换。",
+                    "“{0}” is active.\r\n\r\nSwitch to “{1}”? Automatic switching resumes after the match changes."), engine.Current.Rule.Name,NameOf(mode));
+                confirming=Notices.PopUp(NoticeKind.Manual);
+                try { Notices.Confirm(this,NoticeKind.Manual,L.T("确认手动切换","Confirm manual switch"),message,()=>SetManualMode(mode)); }
+                finally { confirming=false; }
+                return;
             }
+            SetManualMode(mode);
+        }
+
+        private void SetManualMode(Mode mode)
+        {
             engine.SelectManually(config, mode);
             Save();
             ShowSelection(true);
@@ -241,8 +276,13 @@ namespace ModeSwitch
                 config.AfterRules = dialog.AfterRules;
                 config.AutoSwitch = dialog.AutoSwitch;
                 config.ShowRuleNotifications = dialog.ShowRuleNotifications;
+                config.Language = dialog.Language;
+                dialog.ApplyPopupSettings(config);
+                ApplyLanguage();
+                if(!config.ShowPopups || !config.ShowDiscoveryPopup)
+                    if(prompt!=null) { asked.Remove(prompt.Game.Key); prompt.Close(); }
                 config.NotificationCorner = dialog.NotificationCorner;
-                if (!config.ShowRuleNotifications) ClearRuleToast();
+                if (!Notices.PopUp(NoticeKind.Result)) ClearRuleToast();
                 Save();
                 Sync(true);
             }
@@ -251,35 +291,37 @@ namespace ModeSwitch
         private void ApplyImportedConfiguration(Configuration imported)
         {
             imported.AutoUpdate = config.AutoUpdate;
-            try { ConfigFile.Save(imported); }
+            try { ConfigFile.Save(imported,configPath); }
             catch (Exception ex)
             {
                 if (!(ex is IOException) && !(ex is UnauthorizedAccessException) && !(ex is System.Security.SecurityException)) throw;
-                MessageBox.Show(this, "无法写入配置。当前使用的设置仍可继续使用。\r\n" + ex.Message,
-                    "导入配置", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Notices.Report(this,NoticeKind.Error,L.T("导入配置","Import settings"),
+                    L.T("无法写入配置。当前使用的设置仍可继续使用。\r\n","Could not save the imported settings. The current settings are still active.\r\n")+ex.Message);
                 return;
             }
             if (prompt != null) prompt.Close();
             asked.Clear();
             config = imported;
+            Notices.Preferences=config;
             configNotice = null;
             engine = new RuleEngine();
+            ApplyLanguage();
             candidate = null;
             candidateTicks = 0;
             last = null;
             ClearRuleToast();
             Sync(true);
-            MessageBox.Show(this, "已导入配置和 " + config.Rules.Count + " 条进程规则。", "导入配置",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Notices.Report(this,NoticeKind.Information,L.T("导入配置","Import settings"),String.Format(
+                L.T("已导入配置和 {0} 条进程规则。","Imported settings and {0} process rules."),config.Rules.Count));
         }
 
         private void Save()
         {
-            try { ConfigFile.Save(config); configNotice = null; }
+            try { ConfigFile.Save(config,configPath); configNotice = null; }
             catch (Exception ex)
             {
                 if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
-                configNotice = "设置保存失败，本次运行仍可使用。";
+                configNotice = L.T("设置保存失败，本次运行仍可使用。", "Could not save settings. Changes apply for this session.");
             }
         }
 
@@ -294,7 +336,7 @@ namespace ModeSwitch
                 if (refresh || candidateTicks >= 2) engine.SetMatch(config, match, running);
                 monitorNotice = null;
             }
-            catch (Win32Exception) { monitorNotice = "Windows 进程列表暂时不可用，稍后重试。"; }
+            catch (Win32Exception) { monitorNotice = L.T("Windows 进程列表暂时不可用，稍后重试。", "The Windows process list is temporarily unavailable. Try again shortly."); }
             if (engine.Current == null) engine.Resolve(config);
             ShowSelection(false);
         }
@@ -312,9 +354,9 @@ namespace ModeSwitch
             {
                 generation++;
                 ClearRuleToast();
-                if (!alwaysApply && config.ShowRuleNotifications && (selected.Rule != null || previousRule != null))
+                if (!alwaysApply && Notices.PopUp(NoticeKind.Result) && (selected.Rule != null || previousRule != null))
                 {
-                    toastCause = selected.Rule != null ? "命中规则 · " + RuleName(selected.Rule) : "规则解除 · " + RuleName(previousRule);
+                    toastCause = selected.Rule != null ? L.T("命中规则 · ", "Rule matched · ") + RuleName(selected.Rule) : L.T("规则解除 · ", "Rule ended · ") + RuleName(previousRule);
                     toastScreen = Screen.FromHandle(WindowsProcesses.ActiveWindow());
                     toastReading = true;
                 }
@@ -325,18 +367,18 @@ namespace ModeSwitch
                 UpdateRuleToast();
                 TryNvidia();
             }
-            string reason = selected.Rule != null ? (engine.WaitingForExit ? "等待进程退出 · " : "进程规则 · ") + selected.Rule.Name : selected.Retained ? "已保留上一条规则的状态" :
-                engine.Match != null ? "手动覆盖 · " + engine.Match.Name : config.AutoSwitch ? "自动规则已启用" : "自动规则已暂停";
-            current.Text = "当前：" + NameOf(selected.Mode) + "   |   " + reason;
+            string reason = selected.Rule != null ? (engine.WaitingForExit ? L.T("等待进程退出 · ", "Waiting for process exit · ") : L.T("进程规则 · ", "Process rule · ")) + selected.Rule.Name : selected.Retained ? L.T("已保留上一条规则的状态", "Previous rule state kept") :
+                engine.Match != null ? L.T("手动覆盖 · ", "Manual override · ") + engine.Match.Name : config.AutoSwitch ? L.T("自动规则已启用", "Automatic rules enabled") : L.T("自动规则已暂停", "Automatic rules paused");
+            current.Text = L.T("当前：", "Current: ") + NameOf(selected.Mode) + "   |   " + reason;
             UpdateButton(game, selected.Mode == Mode.Game, Style.Game);
             UpdateButton(daily, selected.Mode == Mode.Daily, Style.Daily);
-            notice.Text = configNotice ?? monitorNotice ?? "关闭窗口后，软件仍会在系统托盘运行。";
+            notice.Text = configNotice ?? monitorNotice ?? (DateTime.UtcNow<ruleSaveStatusUntil?ruleSaveStatus:null) ?? L.T("关闭窗口后，软件仍会在系统托盘运行。", "Closing the window keeps ModeSwitch in the system tray.");
         }
 
         private static string DeviceId(DeviceChoice device) { return device == null ? null : device.Id; }
         private static string RuleId(ProgramRule rule) { return rule == null ? null : rule.Id; }
         private static string RuleName(ProgramRule rule) { return String.IsNullOrWhiteSpace(rule.Name) ? rule.Executable : rule.Name; }
-        private static string NameOf(Mode mode) { return mode == Mode.Game ? "游戏模式" : "日常模式"; }
+        private static string NameOf(Mode mode) { return mode == Mode.Game ? L.T("游戏模式", "Gaming mode") : L.T("日常模式", "Daily mode"); }
 
         private static void UpdateButton(Button button, bool active, Color accent)
         {
@@ -361,9 +403,9 @@ namespace ModeSwitch
             {
                 if (device != null && !String.IsNullOrEmpty(device.Id) && !audio.Devices(flow).Any(item =>
                     String.Equals(item.Id, device.Id, StringComparison.OrdinalIgnoreCase)))
-                    return new AudioResult("等待连接 · " + device, true);
+                    return new AudioResult(L.T("等待连接 · ", "Waiting for device · ") + device, true);
             }
-            catch (COMException) { return new AudioResult("音频服务暂时不可用，正在重试", true); }
+            catch (COMException) { return new AudioResult(L.T("音频服务暂时不可用，正在重试", "Audio service unavailable; retrying"), true); }
             return previous;
         }
 
@@ -399,7 +441,7 @@ namespace ModeSwitch
         { return NvidiaOverlay.IsTarget(setting) && (result == null || result.Retry); }
 
         private static string OverlayText(Setting setting, NvidiaResult result)
-        { return !NvidiaOverlay.IsTarget(setting) ? "保持不变" : result == null ? "正在联系 NVIDIA App…" : result.Text; }
+        { return !NvidiaOverlay.IsTarget(setting) ? L.T("保持不变", "Keep current") : result == null ? L.T("正在联系 NVIDIA App…", "Contacting the NVIDIA app…") : result.Text; }
 
         private void ClearRuleToast()
         {
@@ -410,7 +452,7 @@ namespace ModeSwitch
 
         private void UpdateRuleToast()
         {
-            if (toastCause == null || exiting || IsDisposed) return;
+            if (toastCause == null || exiting || IsDisposed || !Notices.PopUp(NoticeKind.Result)) return;
             bool outputRequested = !String.IsNullOrEmpty(DeviceId(target.Output));
             bool inputRequested = !String.IsNullOrEmpty(DeviceId(target.Input));
             int failed = (outputRequested && !outputResult.Applied ? 1 : 0) + (inputRequested && !inputResult.Applied ? 1 : 0);
@@ -418,9 +460,9 @@ namespace ModeSwitch
             int uncertain = 0;
             CountOverlay(target.Statistics, statsResult, ref failed, ref applied, ref uncertain);
             CountOverlay(target.Replay, replayResult, ref failed, ref applied, ref uncertain);
-            string outcome = toastReading ? (last.Retained ? "正在读取保留状态" : "正在确认切换") : last.Retained ? "已保留状态" :
-                failed > 0 ? (applied > 0 ? "部分切换成功" : uncertain > 0 ? "切换未完成" : "切换未成功") :
-                uncertain > 0 ? "部分状态未确认" : "切换成功";
+            string outcome = toastReading ? (last.Retained ? L.T("正在读取保留状态", "Reading preserved state") : L.T("正在确认切换", "Verifying switch")) : last.Retained ? L.T("已保留状态", "State kept") :
+                failed > 0 ? (applied > 0 ? L.T("部分切换成功", "Switch partially applied") : uncertain > 0 ? L.T("切换未完成", "Switch incomplete") : L.T("切换未成功", "Switch failed")) :
+                uncertain > 0 ? L.T("部分状态未确认", "Some settings unverified") : L.T("切换成功", "Switch complete");
             string title = outcome + " · " + NameOf(last.Mode);
             string[] steps = { outputResult.Text, inputResult.Text, ToastOverlay(target.Statistics, statsResult), ToastOverlay(target.Replay, replayResult) };
             string signature = title + "\n" + String.Join("\n", steps);
@@ -437,8 +479,8 @@ namespace ModeSwitch
         {
             if (requested && result.Applied) return result.Text;
             string actual = audio.DescribeDefault(flow);
-            if (!requested) return actual + " · 保持不变";
-            return result.Text + " · 当前 " + actual;
+            if (!requested) return actual + L.T(" · 保持不变", " · unchanged");
+            return result.Text + L.T(" · 当前 ", " · current: ") + actual;
         }
 
         private static void CountOverlay(Setting setting, NvidiaResult result, ref int failed, ref int applied, ref int uncertain)
@@ -452,9 +494,9 @@ namespace ModeSwitch
 
         private string ToastOverlay(Setting setting, NvidiaResult result)
         {
-            if (result == null && toastReading) return "正在读取 NVIDIA 状态…";
-            string state = result != null && result.Enabled.HasValue ? (result.Enabled.Value ? "开启" : "关闭") : "状态未读取";
-            if (!NvidiaOverlay.IsTarget(setting)) return "保持不变 · " + state;
+            if (result == null && toastReading) return L.T("正在读取 NVIDIA 状态…", "Reading NVIDIA status…");
+            string state = result != null && result.Enabled.HasValue ? (result.Enabled.Value ? L.T("开启", "On") : L.T("关闭", "Off")) : L.T("状态未读取", "State unavailable");
+            if (!NvidiaOverlay.IsTarget(setting)) return L.T("保持不变 · ", "Unchanged · ") + state;
             if (result == null) return state;
             return result.Enabled == (setting == Setting.On) ? state : state + " · " + result.Text;
         }

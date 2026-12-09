@@ -1,4 +1,4 @@
-param([string]$OutputPath = (Join-Path $PSScriptRoot 'ModeSwitch-Setup-1.3.0-x64.exe'))
+param([string]$OutputPath = (Join-Path $PSScriptRoot 'ModeSwitch-Setup-1.4.0-x64.exe'))
 
 $ErrorActionPreference = 'Stop'
 $buildDirectory = Join-Path ([IO.Path]::GetTempPath()) ('ModeSwitch-build-' + [guid]::NewGuid().ToString('N'))
@@ -12,7 +12,7 @@ try {
     $arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/warnaserror+', '/codepage:65001',
         '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', "/resource:$app,ModeSwitch.exe", "/win32manifest:$PSScriptRoot\Setup.manifest",
         "/win32icon:$source\ModeSwitch.ico", "/out:$destination")
-    & $compiler @arguments (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'LocationDialog.cs')
+    & $compiler @arguments (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'LocationDialog.cs') (Join-Path $source 'Language.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the installer.' }
     Write-Output $destination
 } finally {

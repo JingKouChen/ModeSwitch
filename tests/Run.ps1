@@ -1,7 +1,7 @@
-param([Parameter(Mandatory=$true)][string]$Installer)
+param([Parameter(Mandatory=$true)][string]$Installer, [string]$WorkingRoot = ([IO.Path]::GetTempPath()))
 $ErrorActionPreference = 'Stop'
 $src = Join-Path (Split-Path $PSScriptRoot) 'source'
-$area = Join-Path ([IO.Path]::GetTempPath()) ('ModeSwitch-tests-' + [guid]::NewGuid().ToString('N'))
+$area = Join-Path (Resolve-Path -LiteralPath $WorkingRoot).Path ('ModeSwitch-tests-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $area | Out-Null
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $future = Join-Path $area 'ModeSwitch-Setup-99.0.0-x64.exe'

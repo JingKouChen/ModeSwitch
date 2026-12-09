@@ -49,11 +49,11 @@ namespace ModeSwitch
 
         internal AudioResult Apply(AudioFlow flow, DeviceChoice target)
         {
-            if (target == null || String.IsNullOrEmpty(target.Id)) return new AudioResult("保持不变");
+            if (target == null || String.IsNullOrEmpty(target.Id)) return new AudioResult(L.T("保持不变", "Keep current"));
             try
             {
                 if (!Devices(flow).Any(item => SameId(item.Id, target.Id)))
-                    return new AudioResult("等待连接 · " + target, true);
+                    return new AudioResult(L.T("等待连接 · ", "Waiting for device · ") + target, true);
 
                 var oldDefaults = new Dictionary<AudioRole, string>();
                 foreach (AudioRole role in Enum.GetValues(typeof(AudioRole))) oldDefaults[role] = DefaultId(flow, role);
@@ -81,10 +81,10 @@ namespace ModeSwitch
                 finally { Release(policy); }
 
                 bool applied = oldDefaults.Keys.All(role => SameId(DefaultId(flow, role), target.Id));
-                return applied ? new AudioResult(target.ToString(), applied: true) : new AudioResult("等待 Windows 应用 · " + target, true);
+                return applied ? new AudioResult(target.ToString(), applied: true) : new AudioResult(L.T("等待 Windows 应用 · ", "Waiting for Windows to apply · ") + target, true);
             }
-            catch (COMException ex) { return new AudioResult("切换失败 · " + target + " (0x" + ex.ErrorCode.ToString("X8") + ")", true); }
-            catch (InvalidCastException) { return new AudioResult("此系统未提供默认音频切换接口"); }
+            catch (COMException ex) { return new AudioResult(L.T("切换失败 · ", "Switch failed · ") + target + " (0x" + ex.ErrorCode.ToString("X8") + ")", true); }
+            catch (InvalidCastException) { return new AudioResult(L.T("此系统未提供默认音频切换接口", "The Windows default audio switching interface is unavailable")); }
         }
 
         internal string DescribeDefault(AudioFlow flow)
@@ -94,11 +94,11 @@ namespace ModeSwitch
                 string primary = DefaultId(flow, AudioRole.Multimedia);
                 string communications = DefaultId(flow, AudioRole.Communications);
                 List<DeviceChoice> devices = Devices(flow);
-                Func<string, string> name = id => id == null ? "无默认设备" :
-                    (devices.FirstOrDefault(device => SameId(device.Id, id)) ?? new DeviceChoice { Name = "设备名称不可用" }).Name;
-                return SameId(primary, communications) ? name(primary) : name(primary) + "（通话：" + name(communications) + "）";
+                Func<string, string> name = id => id == null ? L.T("无默认设备", "No default device") :
+                    (devices.FirstOrDefault(device => SameId(device.Id, id)) ?? new DeviceChoice { Name = L.T("设备名称不可用", "Device name unavailable") }).Name;
+                return SameId(primary, communications) ? name(primary) : name(primary) + L.T("（通话：", " (communications: ") + name(communications) + "）";
             }
-            catch (COMException) { return "当前设备未能读取"; }
+            catch (COMException) { return L.T("当前设备未能读取", "Could not read the current device"); }
         }
 
         internal string DefaultId(AudioFlow flow, AudioRole role)

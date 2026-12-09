@@ -16,7 +16,7 @@ namespace ModeSwitch
         internal DiscoveryWindow(DetectedGame game,Action<bool> answer)
         {
             Game=game;
-            Text="发现新游戏"; TopMost=true; ShowInTaskbar=false;
+            Text=L.T("发现新游戏", "New game found"); TopMost=true; ShowInTaskbar=false;
             StartPosition=FormStartPosition.Manual; FormBorderStyle=FormBorderStyle.FixedToolWindow;
             ClientSize=new Size(440,154); AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
             Font=Style.Font(10); BackColor=Style.Surface; ForeColor=Style.Text;
@@ -24,10 +24,10 @@ namespace ModeSwitch
             box.RowStyles.Add(new RowStyle(SizeType.Percent,50));
             box.RowStyles.Add(new RowStyle(SizeType.Percent,50));
             box.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            box.Controls.Add(new Label {Text="要为「"+game.Title+"」配置规则吗？",Dock=DockStyle.Fill,AutoEllipsis=true,UseMnemonic=false},0,0);
+            box.Controls.Add(new Label {Text=L.T("要为「", "Configure a rule for “")+game.Title+L.T("」配置规则吗？", "”?"),Dock=DockStyle.Fill,AutoEllipsis=true,UseMnemonic=false},0,0);
             box.Controls.Add(new Label {Text=game.Executable+"  ·  "+game.Reason,Dock=DockStyle.Fill,AutoEllipsis=true,UseMnemonic=false,ForeColor=Style.Muted},0,1);
-            box.Controls.Add(Style.Buttons(Style.Button("需要，配置规则",delegate { Close(); answer(true); },true),
-                Style.Button("不需要，以后忽略",delegate { Close(); answer(false); })),0,2);
+            box.Controls.Add(Style.Buttons(Style.Button(L.T("需要，配置规则", "Configure rule"),delegate { Close(); answer(true); },true),
+                Style.Button(L.T("不需要，以后忽略", "Ignore this game"),delegate { Close(); answer(false); })),0,2);
             Controls.Add(box);
         }
         internal void Present()
@@ -59,6 +59,7 @@ namespace ModeSwitch
             if (exiting || IsDisposed || !Enabled || confirming || !config.DiscoverGames)
             {
                 if (prompt!=null) { asked.Remove(prompt.Game.Key); prompt.Close(); }
+                if(!config.DiscoverGames) Notices.Clear(this,NoticeKind.Discovery);
                 return;
             }
             if (discoveryBusy || DateTime.UtcNow<nextDiscovery) return;
@@ -69,10 +70,20 @@ namespace ModeSwitch
                 if (IsDisposed || exiting || !Enabled || !config.DiscoverGames) return;
                 asked.IntersectWith(games.Select(g=>g.Key));
                 if (prompt!=null && (HasDecision(config,prompt.Game) || !games.Any(g=>g.Key==prompt.Game.Key))) prompt.Close();
-                if (prompt!=null) return;
+                if (prompt!=null || Notices.HasInline(this)) return;
                 var game=games.FirstOrDefault(g=>!asked.Contains(g.Key) && !HasDecision(config,g));
                 if (game==null) return;
+                bool pop=Notices.PopUp(NoticeKind.Discovery);
+                if(!pop && !Visible) return;
                 asked.Add(game.Key);
+                if(!pop)
+                {
+                    Notices.Inline(this,NoticeKind.Discovery,L.T("发现新游戏","New game found"),
+                        String.Format(L.T("要为「{0}」配置规则吗？","Configure a rule for “{0}”?"),game.Title),
+                        L.T("需要，配置规则","Configure rule"),()=>Decide(game,true),
+                        L.T("不需要，以后忽略","Ignore this game"),()=>Decide(game,false));
+                    return;
+                }
                 prompt=new DiscoveryWindow(game,yes=>Decide(game,yes));
                 prompt.FormClosed+=delegate { prompt=null; };
                 prompt.Present();
@@ -87,7 +98,7 @@ namespace ModeSwitch
             if (!yes)
             {
                 config.IgnoredGames.Add(game.Key); Save();
-                if (configNotice!=null) MessageBox.Show("本次已忽略，但未能保存到磁盘，下次启动时可能再次询问。","忽略游戏");
+                if(configNotice!=null) Notices.Report(this,NoticeKind.Error,L.T("忽略游戏","Ignore game"),configNotice);
                 return;
             }
             OpenWindow();
@@ -95,7 +106,7 @@ namespace ModeSwitch
             using (var editor=new RuleWindow(audio,rule))
             {
                 if (editor.ShowDialog(this)!=DialogResult.OK) return;
-                config.Rules.Add(editor.Value); Save(); Sync(true);
+                CommitRule(editor.Value);
             }
         }
     }

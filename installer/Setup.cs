@@ -1,3 +1,4 @@
+using ModeSwitch;
 using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
@@ -10,8 +11,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ModeSwitch 安装程序")]
 [assembly: AssemblyProduct("ModeSwitch")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace ModeSwitchInstaller
 {
@@ -55,14 +56,14 @@ namespace ModeSwitchInstaller
             try
             {
                 using (var caller = Process.GetProcessById(parent))
-                    if (!caller.WaitForExit(30000)) throw new IOException("ModeSwitch 仍在运行，请退出后重试。");
+                    if (!caller.WaitForExit(30000)) throw new IOException(L.T("ModeSwitch 仍在运行，请退出后重试。", "Exit ModeSwitch and try again."));
             }
             catch (ArgumentException) { }
             using (var gate = EnterSetup())
             {
                 var paths = InstallRegistration.Read();
-                if (paths == null) throw new IOException("没有找到安装记录。请直接运行安装程序，选择安装目录。");
-                if (ApplicationRunning()) throw new IOException("ModeSwitch 已重新启动。请退出后重试。");
+                if (paths == null) throw new IOException(L.T("没有找到安装记录。请直接运行安装程序，选择安装目录。", "Installation not found. Run the installer and choose a folder."));
+                if (ApplicationRunning()) throw new IOException(L.T("ModeSwitch 已重新启动。请退出后重试。", "ModeSwitch has reopened. Exit it and try again."));
                 var installed = InstalledVersion(paths.App);
                 if (installed != null && installed >= Release) return;
                 InstallFiles(source, paths, paths, () => InstallRegistration.Write(paths, Release));
@@ -76,20 +77,20 @@ namespace ModeSwitchInstaller
             Version installed = previous == null ? null : InstalledVersion(previous.App);
             if (installed != null && installed > Release)
             {
-                Show("已安装更新版本 " + installed.ToString(3) + "。请使用对应版本的安装包。", MessageBoxIcon.Warning);
+                Show(L.T("已安装更新版本 ", "A newer version is installed: ") + installed.ToString(3) + L.T("。请使用对应版本的安装包。", ". Use its matching installer."), MessageBoxIcon.Warning);
                 return;
             }
             InstallPaths paths;
             using (var dialog = new LocationDialog(previous, Release, delegate(InstallPaths target)
             {
-                if (ApplicationRunning()) throw new InvalidOperationException("请先在系统托盘右键 ModeSwitch，选择「退出」，然后再点安装按钮。");
+                if (ApplicationRunning()) throw new InvalidOperationException(L.T("请先在系统托盘右键 ModeSwitch，选择「退出」，然后再点安装按钮。", "Right-click ModeSwitch in the system tray and select Exit, then click Install."));
                 InstallFiles(source, target, previous, () => InstallRegistration.Write(target, Release));
             }))
             {
                 if (dialog.ShowDialog() != DialogResult.OK) return;
                 paths = dialog.Selected;
             }
-            if (Confirm("ModeSwitch 已安装到\r\n" + paths.Folder + "\r\n\r\n现在打开 ModeSwitch？"))
+            if (Confirm(L.T("ModeSwitch 已安装到\r\n", "ModeSwitch was installed in\r\n") + paths.Folder + L.T("\r\n\r\n现在打开 ModeSwitch？", "\r\n\r\nOpen ModeSwitch now?")))
                 Process.Start(new ProcessStartInfo(paths.App) { UseShellExecute = true, WorkingDirectory = paths.Folder });
         }
 
@@ -97,9 +98,9 @@ namespace ModeSwitchInstaller
         {
             var active = InstallRegistration.Read();
             if (active == null || !InstallPaths.Same(active.Maintenance, source))
-                throw new InvalidOperationException("卸载程序的位置与当前安装记录不符。请从 Windows「已安装的应用」打开 ModeSwitch 的卸载入口。");
-            if (!Confirm("卸载以下位置的 ModeSwitch？\r\n" + active.Folder + "\r\n\r\n模式与规则会保留。")) return;
-            if (ApplicationRunning()) { Show("请先在系统托盘右键 ModeSwitch，选择「退出」，再卸载。", MessageBoxIcon.Warning); return; }
+                throw new InvalidOperationException(L.T("卸载程序的位置与当前安装记录不符。请从 Windows「已安装的应用」打开 ModeSwitch 的卸载入口。", "The uninstall path does not match the current installation. Start uninstalling from Windows Installed apps."));
+            if (!Confirm(L.T("卸载以下位置的 ModeSwitch？\r\n", "Uninstall ModeSwitch from this folder?\r\n") + active.Folder + L.T("\r\n\r\n模式与规则会保留。", "\r\n\r\nYour profiles and rules will be kept."))) return;
+            if (ApplicationRunning()) { Show(L.T("请先在系统托盘右键 ModeSwitch，选择「退出」，再卸载。", "Right-click ModeSwitch in the system tray and select Exit before uninstalling."), MessageBoxIcon.Warning); return; }
             string worker = Path.Combine(Path.GetTempPath(), "ModeSwitch-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
             File.Copy(source, worker);
             try
@@ -107,7 +108,7 @@ namespace ModeSwitchInstaller
                 using (Process current = Process.GetCurrentProcess())
                 using (Process child = Process.Start(new ProcessStartInfo(worker, "--finish-uninstall " + current.Id + " \"" + active.Folder + "\"") { UseShellExecute = false }))
                 {
-                    if (child == null) throw new InvalidOperationException("无法启动卸载程序。");
+                    if (child == null) throw new InvalidOperationException(L.T("无法启动卸载程序。", "Could not start the uninstaller."));
                 }
             }
             catch { File.Delete(worker); throw; }
@@ -120,18 +121,18 @@ namespace ModeSwitchInstaller
                 try
                 {
                     using (Process process = Process.GetProcessById(parent))
-                        if (!process.WaitForExit(15000)) throw new InvalidOperationException("卸载程序仍在使用，请重试。");
+                        if (!process.WaitForExit(15000)) throw new InvalidOperationException(L.T("卸载程序仍在使用，请重试。", "The uninstaller is still in use. Try again."));
                 }
                 catch (ArgumentException) { }
                 using (Mutex gate = EnterSetup())
                 {
-                    if (ApplicationRunning()) throw new InvalidOperationException("请退出 ModeSwitch 后重新卸载。");
+                    if (ApplicationRunning()) throw new InvalidOperationException(L.T("请退出 ModeSwitch 后重新卸载。", "Exit ModeSwitch and try uninstalling again."));
                     var paths = InstallRegistration.Read();
                     if (paths == null || !InstallPaths.Same(paths.Folder, expectedFolder))
-                        throw new InvalidOperationException("程序安装位置已改变。请重新从「已安装的应用」打开卸载入口。");
+                        throw new InvalidOperationException(L.T("程序安装位置已改变。请重新从「已安装的应用」打开卸载入口。", "The installation folder has changed. Open the uninstaller again from Installed apps."));
                     RemoveFiles(paths, () => InstallRegistration.Remove(paths));
                 }
-                Show("ModeSwitch 已卸载。原有配置保留在此 Windows 用户账户中。", MessageBoxIcon.Information);
+                Show(L.T("ModeSwitch 已卸载。原有配置保留在此 Windows 用户账户中。", "ModeSwitch was uninstalled. Settings were kept in this Windows account."), MessageBoxIcon.Information);
             }
             finally
             {
@@ -148,7 +149,7 @@ namespace ModeSwitchInstaller
             if (previous != null) previous.CheckProgramFiles(true);
             if (!sameFolder) paths.CheckProgramFiles(false);
             if (moving && !Directory.Exists(Path.GetPathRoot(previous.Folder)))
-                throw new IOException("原安装位置所在的磁盘暂时不可用。请连接该磁盘后再迁移。");
+                throw new IOException(L.T("原安装位置所在的磁盘暂时不可用。请连接该磁盘后再迁移。", "Reconnect the drive containing the old installation before moving the app."));
             bool newFolder = !Directory.Exists(paths.Folder);
             var files = new List<InstallFile>();
             bool committed = false;
@@ -160,7 +161,7 @@ namespace ModeSwitchInstaller
                 files.Add(app);
                 using (var embedded = typeof(Setup).Assembly.GetManifestResourceStream(Product + ".exe"))
                 {
-                    if (embedded == null) throw new InvalidDataException("安装包缺少应用程序。");
+                    if (embedded == null) throw new InvalidDataException(L.T("安装包缺少应用程序。", "The installer is missing the application."));
                     using (var copy = File.Create(app.Staged)) embedded.CopyTo(copy);
                 }
                 var maintenance = new InstallFile(paths.Maintenance);
@@ -189,7 +190,7 @@ namespace ModeSwitchInstaller
                     catch (Exception rollbackError) { errors.Add(rollbackError); }
                 }
                 if (errors.Count == 1) throw;
-                throw new AggregateException("安装未完成。无法恢复的旧文件备份保留在安装文件夹中。", errors);
+                throw new AggregateException(L.T("安装未完成。无法恢复的旧文件备份保留在安装文件夹中。", "Installation did not complete. Backups of files that could not be restored are in the installation folder."), errors);
             }
             finally
             {
@@ -279,7 +280,7 @@ namespace ModeSwitchInstaller
             var gate = new Mutex(false, SetupMutex, out first);
             if (first) return gate;
             gate.Dispose();
-            throw new InvalidOperationException("ModeSwitch 安装程序已在运行。");
+            throw new InvalidOperationException(L.T("ModeSwitch 安装程序已在运行。", "The ModeSwitch installer is already running."));
         }
 
         private static bool ApplicationRunning()
@@ -329,11 +330,11 @@ namespace ModeSwitchInstaller
             bool share = path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith(@"\\?\", StringComparison.Ordinal) &&
                 !path.StartsWith(@"\\.\", StringComparison.Ordinal);
             if ((!drive && !share) || path.Substring(drive ? 2 : 0).IndexOfAny(new[] { ':', '*', '?', '"', '<', '>', '|' }) >= 0)
-                throw new ArgumentException(@"请输入完整的文件夹路径，例如 D:\Apps\ModeSwitch。");
+                throw new ArgumentException(L.T(@"请输入完整的文件夹路径，例如 D:\Apps\ModeSwitch。", @"Enter a complete folder path, such as D:\Apps\ModeSwitch."));
             string full = Path.GetFullPath(path).TrimEnd('\\');
             if (Same(full, Path.GetPathRoot(path).TrimEnd('\\')))
-                throw new ArgumentException("请选择磁盘里的一个文件夹。");
-            if (File.Exists(full)) throw new IOException("该路径指向一个文件。请选择文件夹。");
+                throw new ArgumentException(L.T("请选择磁盘里的一个文件夹。", "Choose a folder on the drive."));
+            if (File.Exists(full)) throw new IOException(L.T("该路径指向一个文件。请选择文件夹。", "The path points to a file. Choose a folder."));
             return full;
         }
 
@@ -354,7 +355,7 @@ namespace ModeSwitchInstaller
             foreach (string item in new[] { App, Maintenance })
             {
                 if (Directory.Exists(item) || (File.Exists(item) && !(registeredFolder && IsProductFile(item, item == Maintenance))))
-                    throw new IOException("此位置有同名文件或文件夹，无法安全继续。\r\n" + item);
+                    throw new IOException(L.T("此位置有同名文件或文件夹，无法安全继续。\r\n", "An item with the same name already exists in this location.\r\n") + item);
             }
         }
     }

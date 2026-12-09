@@ -21,7 +21,7 @@ namespace ModeSwitch
         internal static readonly Color Daily = Color.FromArgb(145, 228, 206);
 
         internal static Font Font(float size, FontStyle style = FontStyle.Regular)
-        { return new Font("Microsoft YaHei UI", size, style, GraphicsUnit.Point); }
+        { return new Font(L.English?"Segoe UI":"Microsoft YaHei UI", size, style, GraphicsUnit.Point); }
 
         internal static Label Label(string text, bool subdued = false)
         {
@@ -114,15 +114,15 @@ namespace ModeSwitch
 
         protected void AddDialogButtons(TableLayoutPanel table, EventHandler save)
         {
-            var confirm = Style.Button("保存", save, true);
-            var cancel = Style.Button("取消", delegate { DialogResult = DialogResult.Cancel; });
+            var confirm = Style.Button(L.T("保存", "Save"), save, true);
+            var cancel = Style.Button(L.T("取消", "Cancel"), delegate { DialogResult = DialogResult.Cancel; });
             Style.Wide(table, Style.Buttons(confirm, cancel));
             AcceptButton = confirm;
             CancelButton = cancel;
         }
 
         protected void Error(string message)
-        { MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        { Notices.Report(this,NoticeKind.Error,Text,message); }
     }
 
     internal sealed class ProfileFields
@@ -136,23 +136,23 @@ namespace ModeSwitch
         {
             this.audio = audio;
             this.rule = rule;
-            string[] options = rule ? new[] { "沿用所选模式", "保持当前状态", "开启", "关闭" } : new[] { "保持当前状态", "开启", "关闭" };
+            string[] options = rule ? new[] { L.T("沿用所选模式", "Use the selected mode"), L.T("保持当前状态", "Keep current state"), L.T("开启", "On"), L.T("关闭", "Off") } : new[] { L.T("保持当前状态", "Keep current state"), L.T("开启", "On"), L.T("关闭", "Off") };
             stats = Style.List(options);
             replay = Style.List(options);
             stats.SelectedIndex = !rule && profile.Statistics == Setting.Inherit ? 0 : (int)profile.Statistics - (rule ? 0 : 1);
             replay.SelectedIndex = !rule && profile.Replay == Setting.Inherit ? 0 : (int)profile.Replay - (rule ? 0 : 1);
-            Style.Field(table, "音频输出", output);
-            Style.Field(table, "麦克风输入", input);
-            Style.Field(table, "NVIDIA 数据统计", stats);
-            Style.Field(table, "NVIDIA 即时重放", replay);
-            var refresh = Style.Button("刷新音频设备", delegate { FillDevices(Choice(output), Choice(input)); });
-            var check = Style.Button("检测 NVIDIA 连接", null);
+            Style.Field(table, L.T("音频输出", "Audio output"), output);
+            Style.Field(table, L.T("麦克风输入", "Microphone"), input);
+            Style.Field(table, L.T("NVIDIA 数据统计", "NVIDIA statistics"), stats);
+            Style.Field(table, L.T("NVIDIA 即时重放", "NVIDIA Instant Replay"), replay);
+            var refresh = Style.Button(L.T("刷新音频设备", "Refresh audio devices"), delegate { FillDevices(Choice(output), Choice(input)); });
+            var check = Style.Button(L.T("检测 NVIDIA 连接", "Check NVIDIA connection"), null);
             check.Click += async delegate {
                 check.Enabled = false;
                 string result = await NvidiaOverlay.Check();
                 if (check.IsDisposed) return;
                 check.Enabled = true;
-                MessageBox.Show(check.FindForm(), result, "NVIDIA 连接", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Notices.Report(check.FindForm(),NoticeKind.Information,L.T("NVIDIA 连接","NVIDIA connection"),result);
             };
             Style.Wide(table, Style.Buttons(refresh, check));
             Style.Wide(table, status);
@@ -177,28 +177,28 @@ namespace ModeSwitch
             {
                 Fill(output, audio.Devices(AudioFlow.Playback), speaker);
                 Fill(input, audio.Devices(AudioFlow.Recording), microphone);
-                status.Text = "音频设备同时应用到普通声音和默认通信设备。";
+                status.Text = L.T("音频设备同时应用到普通声音和默认通信设备。", "Audio selections apply to the normal and communications defaults.");
             }
             catch (COMException)
             {
                 Fill(output, new List<DeviceChoice>(), speaker);
                 Fill(input, new List<DeviceChoice>(), microphone);
-                status.Text = "Windows 音频设备暂时不可用，可以刷新重试。";
+                status.Text = L.T("Windows 音频设备暂时不可用，可以刷新重试。", "Windows audio devices are unavailable. Refresh to try again.");
             }
         }
 
         private void Fill(ComboBox combo, List<DeviceChoice> devices, DeviceChoice selected)
         {
             combo.Items.Clear();
-            combo.Items.Add(new AudioOption(rule ? "沿用所选模式" : "保持当前设备", null));
-            if (rule) combo.Items.Add(new AudioOption("保持当前设备", new DeviceChoice { Id = "" }));
+            combo.Items.Add(new AudioOption(rule ? L.T("沿用所选模式", "Use the selected mode") : L.T("保持当前设备", "Keep current device"), null));
+            if (rule) combo.Items.Add(new AudioOption(L.T("保持当前设备", "Keep current device"), new DeviceChoice { Id = "" }));
             foreach (DeviceChoice device in devices) combo.Items.Add(new AudioOption(device.Name, device));
             int index = 0;
             if (selected != null)
             {
                 index = combo.Items.Cast<AudioOption>().ToList().FindIndex(item => item.Value != null &&
                     String.Equals(item.Value.Id, selected.Id, StringComparison.OrdinalIgnoreCase));
-                if (index < 0) index = combo.Items.Add(new AudioOption(selected + "（未连接）", selected));
+                if (index < 0) index = combo.Items.Add(new AudioOption(selected + L.T("（未连接）", " (disconnected)"), selected));
             }
             combo.SelectedIndex = index;
         }
@@ -215,7 +215,7 @@ namespace ModeSwitch
     internal sealed class ProfileWindow : DialogWindow
     {
         internal Profile Value { get; private set; }
-        internal ProfileWindow(string mode, WindowsAudio audio, Profile current) : base("配置" + mode, new Size(560, 327))
+        internal ProfileWindow(string mode, WindowsAudio audio, Profile current) : base(L.T("配置", "Configure ") + mode, new Size(560, 327))
         {
             var table = Style.Fields();
             Controls.Add(table);
@@ -228,7 +228,7 @@ namespace ModeSwitch
     {
         internal ProgramRule Value { get; private set; }
 
-        internal RuleWindow(WindowsAudio audio, ProgramRule current) : base("编辑进程规则", new Size(660, 535))
+        internal RuleWindow(WindowsAudio audio, ProgramRule current, bool fixedExecutable=false) : base(L.T("编辑进程规则", "Edit process rule"), new Size(716, 555))
         {
             var table = Style.Fields();
             Controls.Add(table);
@@ -237,36 +237,38 @@ namespace ModeSwitch
             try { process.Items.AddRange(WindowsProcesses.RunningNames()); }
             catch (Win32Exception) { }
             process.Text = current.Executable ?? "";
+            process.Enabled = !fixedExecutable;
             var processRow = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
             processRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             processRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             processRow.Controls.Add(process, 0, 0);
-            var browse = Style.Button("选取 .exe", delegate {
-                using (var picker = new OpenFileDialog { Filter = "Windows 程序 (*.exe)|*.exe", CheckFileExists = true })
+            var browse = Style.Button(L.T("选取 .exe", "Browse for EXE"), delegate {
+                using (var picker = new OpenFileDialog { Filter = L.T("Windows 程序 (*.exe)|*.exe", "Windows programs (*.exe)|*.exe"), CheckFileExists = true })
                     if (picker.ShowDialog(this) == DialogResult.OK) process.Text = Path.GetFileName(picker.FileName);
             });
             browse.Margin = new Padding(8, 0, 0, 0);
-            processRow.Controls.Add(browse, 1, 0);
+            if (!fixedExecutable) processRow.Controls.Add(browse, 1, 0);
+            else browse.Dispose();
             var name = new TextBox { Text = current.Name ?? "", BackColor = Style.Surface, ForeColor = Style.Text, Dock = DockStyle.Fill,
                 BorderStyle = BorderStyle.FixedSingle, MaxLength = 72, Margin = new Padding(0, 4, 0, 4) };
-            var trigger = Style.List("程序运行时", "程序窗口在前台时");
+            var trigger = Style.List(L.T("程序运行时", "While program is running"), L.T("程序窗口在前台时", "While program is in foreground"));
             trigger.SelectedIndex = (int)current.Trigger;
-            var basis = Style.List("上一次手动选择的模式", "游戏模式", "日常模式");
+            var basis = Style.List(L.T("上一次手动选择的模式", "Last manually selected mode"), L.T("游戏模式", "Gaming mode"), L.T("日常模式", "Daily mode"));
             basis.SelectedIndex = (int)current.Source;
-            var enabled = new CheckBox { Text = "启用此规则", Checked = current.Enabled, AutoSize = true, Margin = new Padding(0, 5, 0, 5) };
-            var onExit = Style.List("沿用全局设置", "恢复默认模式（见设置）", "保留当时的状态");
+            var enabled = new CheckBox { Text = L.T("启用此规则", "Enable this rule"), Checked = current.Enabled, AutoSize = true, Margin = new Padding(0, 5, 0, 5) };
+            var onExit = Style.List(L.T("沿用全局设置", "Use global setting"), L.T("恢复默认模式（见设置）", "Restore default mode (see Settings)"), L.T("保留当时的状态", "Keep applied state"));
             onExit.SelectedIndex = (int)current.OnExit;
-            Style.Field(table, "进程名称", processRow);
-            Style.Field(table, "规则名称（可选）", name);
-            Style.Field(table, "触发条件", trigger);
-            Style.Field(table, "基础模式", basis);
-            Style.Field(table, "进程退出后", onExit);
+            Style.Field(table, L.T("进程名称", "Executable"), processRow);
+            Style.Field(table, L.T("规则名称（可选）", "Rule name (optional)"), name);
+            Style.Field(table, L.T("触发条件", "Trigger"), trigger);
+            Style.Field(table, L.T("基础模式", "Base mode"), basis);
+            Style.Field(table, L.T("进程退出后", "On process exit"), onExit);
             Style.Wide(table, enabled);
             var fields = new ProfileFields(table, audio, current.Overrides, true);
             AddDialogButtons(table, delegate {
                 string executable = process.Text.Trim().Trim('"');
                 if (executable.Length == 0 || executable.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                { Error("请选择正在运行的程序，或输入文件名，例如 Game.exe。"); return; }
+                { Error(L.T("请选择正在运行的程序，或输入文件名，例如 Game.exe。", "Choose a running program or enter a filename such as Game.exe.")); return; }
                 if (!executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) executable += ".exe";
                 Value = new ProgramRule { Id = current.Id, Name = String.IsNullOrWhiteSpace(name.Text) ? executable : name.Text.Trim(),
                     Executable = executable, Enabled = enabled.Checked, Trigger = (Trigger)trigger.SelectedIndex,
@@ -284,7 +286,7 @@ namespace ModeSwitch
         private readonly List<ProgramRule> rules;
         internal List<ProgramRule> Value { get { return rules; } }
 
-        internal RulesWindow(WindowsAudio audio, List<ProgramRule> current) : base("进程规则", new Size(680, 445))
+        internal RulesWindow(WindowsAudio audio, List<ProgramRule> current) : base(L.T("进程规则", "Process rules"), new Size(680, 445))
         {
             this.audio = audio;
             rules = new List<ProgramRule>(current);
@@ -295,26 +297,28 @@ namespace ModeSwitch
             table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(table);
-            table.Controls.Add(Style.Label("同时命中时，优先使用排在最上方的规则。", true), 0, 0);
+            table.Controls.Add(Style.Label(L.T("同时命中时，优先使用排在最上方的规则。", "When multiple rules match, the topmost rule wins."), true), 0, 0);
             table.Controls.Add(list, 0, 1);
-            var edit = Style.Button("编辑", delegate { Edit(false); });
-            var remove = Style.Button("删除", delegate {
+            var edit = Style.Button(L.T("编辑", "Edit"), delegate { Edit(false); });
+            var remove = Style.Button(L.T("删除", "Delete"), delegate {
                 int i = list.SelectedIndex;
-                if (i < 0 || MessageBox.Show(this, "删除规则「" + rules[i].Name + "」？", Text,
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                rules.RemoveAt(i);
-                RefreshList(i);
+                if(i<0) return;
+                var rule=rules[i];
+                Notices.Confirm(this,NoticeKind.EditConfirmation,L.T("删除规则","Delete rule"),
+                    String.Format(L.T("删除规则「{0}」？","Delete the rule “{0}”?"),rule.Name),delegate {
+                        rules.Remove(rule); RefreshList(i);
+                    });
             });
-            var up = Style.Button("上移", delegate { Reorder(-1); });
-            var down = Style.Button("下移", delegate { Reorder(1); });
-            table.Controls.Add(Style.Buttons(Style.Button("新增", delegate { Edit(true); }), edit, remove, up, down), 0, 2);
-            var import = Style.Button("导入规则", delegate { ImportRules(); });
-            var export = Style.Button("导出规则", delegate {
-                TransferDialog.Export(this, "导出规则", "ModeSwitch-Rules.json", path => ConfigurationTransfer.WriteRules(path, rules));
+            var up = Style.Button(L.T("上移", "Move up"), delegate { Reorder(-1); });
+            var down = Style.Button(L.T("下移", "Move down"), delegate { Reorder(1); });
+            table.Controls.Add(Style.Buttons(Style.Button(L.T("新增", "New"), delegate { Edit(true); }), edit, remove, up, down), 0, 2);
+            var import = Style.Button(L.T("导入规则", "Import rules"), delegate { ImportRules(); });
+            var export = Style.Button(L.T("导出规则", "Export rules"), delegate {
+                TransferDialog.Export(this, L.T("导出规则", "Export rules"), "ModeSwitch-Rules.json", path => ConfigurationTransfer.WriteRules(path, rules));
             });
             table.Controls.Add(Style.Buttons(import, export), 0, 3);
-            var save = Style.Button("保存规则", delegate { DialogResult = DialogResult.OK; }, true);
-            var cancel = Style.Button("取消", delegate { DialogResult = DialogResult.Cancel; });
+            var save = Style.Button(L.T("保存规则", "Save rules"), delegate { DialogResult = DialogResult.OK; }, true);
+            var cancel = Style.Button(L.T("取消", "Cancel"), delegate { DialogResult = DialogResult.Cancel; });
             table.Controls.Add(Style.Buttons(save, cancel), 0, 4);
             AcceptButton = save;
             CancelButton = cancel;
@@ -330,7 +334,7 @@ namespace ModeSwitch
 
         private void ImportRules()
         {
-            var incoming = TransferDialog.Import(this, "导入规则", ConfigurationTransfer.ReadRules);
+            var incoming = TransferDialog.Import(this, L.T("导入规则", "Import rules"), ConfigurationTransfer.ReadRules);
             if (incoming == null) return;
             using (var choice = new RuleImportWindow(incoming.Count, rules.Count))
             {
@@ -370,9 +374,9 @@ namespace ModeSwitch
             list.Items.Clear();
             foreach (ProgramRule rule in rules)
             {
-                string basis = rule.Source == ModeSource.Game ? "游戏模式" : rule.Source == ModeSource.Daily ? "日常模式" : "手动模式";
+                string basis = rule.Source == ModeSource.Game ? L.T("游戏模式", "Gaming mode") : rule.Source == ModeSource.Daily ? L.T("日常模式", "Daily mode") : L.T("手动模式", "Manual mode");
                 string name = String.Equals(rule.Name, rule.Executable, StringComparison.OrdinalIgnoreCase) ? rule.Executable : rule.Name + "（" + rule.Executable + "）";
-                list.Items.Add((rule.Enabled ? "" : "[已停用] ") + name + "   ·   " + (rule.Trigger == Trigger.Running ? "运行时" : "前台时") + "   →   " + basis);
+                list.Items.Add((rule.Enabled ? "" : L.T("[已停用] ", "[Disabled] ")) + name + "   ·   " + (rule.Trigger == Trigger.Running ? L.T("运行时", "Running") : L.T("前台时", "Foreground")) + "   →   " + basis);
             }
             if (rules.Count > 0) list.SelectedIndex = Math.Min(selected, rules.Count - 1);
         }
@@ -382,16 +386,16 @@ namespace ModeSwitch
     {
         internal bool Replace { get; private set; }
 
-        internal RuleImportWindow(int imported, int existing) : base("确认导入规则", new Size(585, 218))
+        internal RuleImportWindow(int imported, int existing) : base(L.T("确认导入规则", "Confirm rule import"), new Size(585, 218))
         {
             var table = Style.Fields();
             Controls.Add(table);
-            Style.Wide(table, Style.Label("文件内有 " + imported + " 条规则，当前列表有 " + existing + " 条。"));
-            Style.Wide(table, Style.Label("合并时，同一规则会更新，新规则会添加到末尾。", true));
-            Style.Wide(table, Style.Label("替换时，规则列表只保留文件里的规则。回到列表后点「保存规则」才会生效。", true));
-            var merge = Style.Button("合并规则", delegate { DialogResult = DialogResult.OK; }, true);
-            var replace = Style.Button("替换全部规则", delegate { Replace = true; DialogResult = DialogResult.OK; });
-            var cancel = Style.Button("取消", delegate { DialogResult = DialogResult.Cancel; });
+            Style.Wide(table, Style.Label(L.T("文件内有 ", "The file has ") + imported + L.T(" 条规则，当前列表有 ", " rules. The current list has ") + existing + L.T(" 条。", " rules.")));
+            Style.Wide(table, Style.Label(L.T("合并时，同一规则会更新，新规则会添加到末尾。", "Merging updates matching rules and appends new rules."), true));
+            Style.Wide(table, Style.Label(L.T("替换时，规则列表只保留文件里的规则。回到列表后点「保存规则」才会生效。", "Replacing keeps only rules in the file. Click Save rules in the list to apply."), true));
+            var merge = Style.Button(L.T("合并规则", "Merge rules"), delegate { DialogResult = DialogResult.OK; }, true);
+            var replace = Style.Button(L.T("替换全部规则", "Replace all rules"), delegate { Replace = true; DialogResult = DialogResult.OK; });
+            var cancel = Style.Button(L.T("取消", "Cancel"), delegate { DialogResult = DialogResult.Cancel; });
             Style.Wide(table, Style.Buttons(merge, replace, cancel));
             CancelButton = cancel;
         }
@@ -432,53 +436,99 @@ namespace ModeSwitch
         internal ToastCorner NotificationCorner { get; private set; }
         internal bool DiscoverGames { get; private set; }
         internal bool ResetIgnored { get; private set; }
+        internal DisplayLanguage Language { get; private set; }
+        private readonly CheckBox allPopups, discoveryPopup, manualPopup, updatePopup, errorPopup, informationPopup;
+
+        internal void ApplyPopupSettings(Configuration value)
+        {
+            value.ShowPopups=allPopups.Checked;
+            value.ShowDiscoveryPopup=discoveryPopup.Checked;
+            value.ShowManualPopup=manualPopup.Checked;
+            value.ShowUpdatePopup=updatePopup.Checked;
+            value.ShowErrorPopup=errorPopup.Checked;
+            value.ShowInformationPopup=informationPopup.Checked;
+        }
+
+        private static CheckBox Toggle(string text,bool value)
+        { return new CheckBox {Text=text,AutoSize=true,Checked=value,Margin=new Padding(0,5,0,5)}; }
         internal Configuration ImportedConfiguration { get; private set; }
 
-        internal GeneralWindow(Configuration configuration) : base("设置", new Size(625, 465))
+        internal GeneralWindow(Configuration configuration) : base(L.T("设置", "Settings"), new Size(704, 565))
         {
+            var shell=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,ColumnCount=1};
+            Controls.Add(shell);
+            var tabs=new TabControl { Dock=DockStyle.Top,Height=430,Margin=Padding.Empty };
+            var generalPage=new TabPage(L.T("常规","General")) { BackColor=Style.Background, Padding=new Padding(14) };
+            var popupPage=new TabPage(L.T("弹窗","Pop-ups")) { BackColor=Style.Background, Padding=new Padding(14) };
+            tabs.TabPages.Add(generalPage);
+            tabs.TabPages.Add(popupPage);
+            Style.Wide(shell,tabs);
             var table = Style.Fields();
-            Controls.Add(table);
-            var exit = Style.List("回到上一次手动选择的模式", "切换到日常模式", "切换到游戏模式", "保留当时的音频和 NVIDIA 状态");
+            var popupTable = Style.Fields();
+            generalPage.Controls.Add(table);
+            popupPage.Controls.Add(popupTable);
+            var language=Style.List(L.T("跟随系统","Follow system"),"简体中文","English");
+            language.SelectedIndex=(int)configuration.Language;
+            Style.Field(table,L.T("界面语言","Display language"),language);
+            var exit = Style.List(L.T("回到上一次手动选择的模式", "Return to the last manual mode"), L.T("切换到日常模式", "Switch to daily mode"), L.T("切换到游戏模式", "Switch to gaming mode"), L.T("保留当时的音频和 NVIDIA 状态", "Keep the current audio and NVIDIA state"));
             exit.SelectedIndex = (int)configuration.AfterRules;
-            var auto = new CheckBox { Text = "启用进程规则", AutoSize = true, Checked = configuration.AutoSwitch };
-            var notifications = new CheckBox { Text = "自动切换时显示结果", AutoSize = true, Checked = configuration.ShowRuleNotifications };
-            var corner = Style.List("右上角", "左上角", "右下角", "左下角");
+            var auto = new CheckBox { Text = L.T("启用进程规则", "Enable process rules"), AutoSize = true, Checked = configuration.AutoSwitch };
+            var notifications = new CheckBox { Text = L.T("自动切换时显示结果", "Show rule switch results"), AutoSize = true, Checked = configuration.ShowRuleNotifications };
+            var corner = Style.List(L.T("右上角", "Top right"), L.T("左上角", "Top left"), L.T("右下角", "Bottom right"), L.T("左下角", "Bottom left"));
             corner.SelectedIndex = (int)configuration.NotificationCorner;
-            corner.Enabled = notifications.Checked;
-            notifications.CheckedChanged += delegate { corner.Enabled = notifications.Checked; };
-            bool wasEnabled = Startup.Enabled();
-            var startup = new CheckBox { Text = "登录 Windows 后自动启动并留在托盘", AutoSize = true, Checked = wasEnabled };
-            Style.Field(table, "无规则命中后", exit);
-            Style.Field(table, "屏幕提示位置", corner);
+            allPopups=Toggle(L.T("显示弹窗","Show pop-ups"),configuration.ShowPopups);
+            discoveryPopup=Toggle(L.T("发现新游戏","New game suggestions"),configuration.ShowDiscoveryPopup);
+            manualPopup=Toggle(L.T("手动切换确认","Manual switch confirmation"),configuration.ShowManualPopup);
+            updatePopup=Toggle(L.T("软件更新确认","Software update confirmation"),configuration.ShowUpdatePopup);
+            errorPopup=Toggle(L.T("错误提示","Error messages"),configuration.ShowErrorPopup);
+            informationPopup=Toggle(L.T("操作结果与其他确认","Action results and other confirmations"),configuration.ShowInformationPopup);
+            var categories=new[]{discoveryPopup,notifications,manualPopup,updatePopup,errorPopup,informationPopup};
+            Action updateControls=delegate {
+                foreach(var category in categories) category.Enabled=allPopups.Checked;
+                corner.Enabled=allPopups.Checked && notifications.Checked;
+            };
+            allPopups.CheckedChanged+=delegate {updateControls();};
+            notifications.CheckedChanged+=delegate {updateControls();};
+            updateControls();
+            Style.Wide(popupTable,allPopups);
+            foreach(var category in categories) Style.Wide(popupTable,category);
+            Style.Field(popupTable,L.T("屏幕提示位置","Notification position"),corner);
+            var explanation=Style.Label(L.T("关闭弹窗时，需要确认的操作仍会显示在窗口内。",
+                "When pop-ups are off, actions that need confirmation still appear inside the window."),true);
+            explanation.MaximumSize=new Size(575,0);
+            Style.Wide(popupTable,explanation);
+            bool wasEnabled=Startup.Enabled();
+            var startup = new CheckBox { Text = L.T("登录 Windows 后自动启动并留在托盘", "Launch at Windows sign-in and stay in tray"), AutoSize = true, Checked = wasEnabled };
+            Style.Field(table, L.T("无规则命中后", "When no rule matches"), exit);
             Style.Wide(table, auto);
-            Style.Wide(table, notifications);
             Style.Wide(table, startup);
-            var discover = new CheckBox { Text = "发现未配置的游戏时询问", AutoSize = true, Checked = configuration.DiscoverGames };
+            var discover = new CheckBox { Text = L.T("发现未配置的游戏时询问", "Automatically discover unconfigured games"), AutoSize = true, Checked = configuration.DiscoverGames };
             Style.Wide(table, discover);
-            var reset = Style.Button("清空已忽略游戏（" + configuration.IgnoredGames.Count + "）", null);
+            var reset = Style.Button(L.T("清空已忽略游戏（", "Clear ignored games (") + configuration.IgnoredGames.Count + L.T("）",")"), null);
             reset.Enabled = configuration.IgnoredGames.Count > 0;
-            reset.Click += delegate { ResetIgnored = true; reset.Text = "保存后清空忽略列表"; reset.Enabled = false; };
+            reset.Click += delegate { ResetIgnored = true; reset.Text = L.T("保存后清空忽略列表", "Clear ignored games on save"); reset.Enabled = false; };
             Style.Wide(table, reset);
-            var import = Style.Button("导入配置", delegate {
-                var value = TransferDialog.Import(this, "导入配置", ConfigurationTransfer.ReadConfiguration);
+            var import = Style.Button(L.T("导入配置", "Import settings"), delegate {
+                var value = TransferDialog.Import(this, L.T("导入配置", "Import settings"), ConfigurationTransfer.ReadConfiguration);
                 if (value == null) return;
-                string message = "导入将替换游戏模式、日常模式、全局设置和 " + configuration.Rules.Count +
-                    " 条现有规则。文件中有 " + value.Rules.Count + " 条规则。\r\n\r\n确定应用这份配置？";
-                if (MessageBox.Show(this, message, "确认导入配置", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
-                    MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                ImportedConfiguration = value;
-                DialogResult = DialogResult.Retry;
+                string message = L.T("导入将替换游戏模式、日常模式、全局设置和 ", "Import will replace the profiles, global settings and ") + configuration.Rules.Count +
+                    L.T(" 条现有规则。文件中有 ", " existing rules. The file contains ") + value.Rules.Count + L.T(" 条规则。\r\n\r\n确定应用这份配置？", " rules.\r\n\r\nApply these settings?");
+                Notices.Confirm(this,NoticeKind.EditConfirmation,L.T("确认导入配置","Confirm settings import"),message,delegate {
+                    ImportedConfiguration=value;
+                    DialogResult=DialogResult.Retry;
+                });
             });
-            var export = Style.Button("导出配置", delegate {
-                TransferDialog.Export(this, "导出当前配置", "ModeSwitch-Configuration.json",
+            var export = Style.Button(L.T("导出配置", "Export settings"), delegate {
+                TransferDialog.Export(this, L.T("导出当前配置", "Export current settings"), "ModeSwitch-Configuration.json",
                     path => ConfigurationTransfer.WriteConfiguration(path, configuration));
             });
             Style.Wide(table, Style.Buttons(import, export));
             var version = typeof(GeneralWindow).Assembly.GetName().Version;
             Style.Wide(table, Style.Label("ModeSwitch " + version.ToString(3), true));
-            AddDialogButtons(table, delegate {
+            AddDialogButtons(shell, delegate {
                 try { if (startup.Checked != wasEnabled) Startup.Set(startup.Checked); }
-                catch (Exception ex) { Error("无法更新开机启动。\r\n" + ex.Message); return; }
+                catch (Exception ex) { Error(L.T("无法更新开机启动。\r\n", "Could not update startup settings.\r\n") + ex.Message); return; }
+                Language=(DisplayLanguage)language.SelectedIndex;
                 AfterRules = (ExitAction)exit.SelectedIndex;
                 AutoSwitch = auto.Checked;
                 DiscoverGames = discover.Checked;

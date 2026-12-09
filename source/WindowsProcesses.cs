@@ -16,11 +16,11 @@ namespace ModeSwitch
         internal ProgramRule Match(Configuration configuration, out ISet<string> running)
         {
             running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (!configuration.AutoSwitch || !configuration.Rules.Any(r => r.Enabled)) return null;
             uint activeId;
             GetWindowThreadProcessId(ActiveWindow(), out activeId);
             // Keep the preceding window while the switcher's own settings or confirmation has focus.
             if (activeId != OwnId && activeId != 0) foreground = activeId;
+            if (!configuration.AutoSwitch || !configuration.Rules.Any(r => r.Enabled)) return null;
 
             var names = Snapshot();
             string active;

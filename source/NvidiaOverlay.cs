@@ -72,10 +72,10 @@ namespace ModeSwitch
             {
                 client = Create();
                 await client.Connect();
-                if (!client.Tools.Contains(Status)) return "已连接 NVIDIA App，此版本未提供状态读取接口。";
+                if (!client.Tools.Contains(Status)) return L.T("已连接 NVIDIA App，此版本未提供状态读取接口。", "Connected to the NVIDIA app. This version does not support reading status.");
                 await client.Call(Status, new { });
-                return "已连接 NVIDIA App。\r\n数据统计控制：" + (client.Tools.Contains(Stats) ? "可用" : "未提供") +
-                    "\r\n即时重放控制：" + (client.Tools.Contains(Capture) ? "可用" : "未提供");
+                return L.T("已连接 NVIDIA App。\r\n数据统计控制：", "Connected to the NVIDIA app.\r\nStatistics controls: ") + (client.Tools.Contains(Stats) ? L.T("可用", "Available") : L.T("未提供", "Unavailable")) +
+                    L.T("\r\n即时重放控制：", "\r\nInstant Replay controls: ") + (client.Tools.Contains(Capture) ? L.T("可用", "Available") : L.T("未提供", "Unavailable"));
             }
             catch (Exception ex) { return Failure(ex).Text; }
             finally { if (client != null) client.Close(); }
@@ -83,23 +83,23 @@ namespace ModeSwitch
 
         private static async Task<NvidiaResult> ApplyOne(Mcp client, string tool, Setting setting, bool capture)
         {
-            if (!client.Tools.Contains(tool)) return new NvidiaResult("当前版本或访问级别未提供此功能", true);
+            if (!client.Tools.Contains(tool)) return new NvidiaResult(L.T("当前版本或访问级别未提供此功能", "Unavailable with this version or access level"), true);
             bool enable = setting == Setting.On;
             object args = capture ? (object)new { action = "toggle_instant_replay", enable = enable } : new { enable = enable };
             try
             {
                 await client.Call(tool, args);
-                return new NvidiaResult(enable ? "已请求开启" : "已请求关闭", accepted: true);
+                return new NvidiaResult(enable ? L.T("已请求开启", "Enable requested") : L.T("已请求关闭", "Disable requested"), accepted: true);
             }
             catch (Exception ex) { return Failure(ex); }
         }
 
         internal static NvidiaResult AfterRead(Setting target, NvidiaResult result, bool? enabled)
         {
-            if (!IsTarget(target)) return new NvidiaResult("保持不变", enabled: enabled);
+            if (!IsTarget(target)) return new NvidiaResult(L.T("保持不变", "Keep current"), enabled: enabled);
             if (result == null) return null;
             bool matches = enabled.HasValue && enabled.Value == (target == Setting.On);
-            return new NvidiaResult(matches ? (enabled.Value ? "已开启" : "已关闭") : result.Text,
+            return new NvidiaResult(matches ? (enabled.Value ? L.T("已开启", "Enabled") : L.T("已关闭", "Disabled")) : result.Text,
                 !matches && (result.Retry || result.Accepted && enabled.HasValue), result.Accepted, enabled);
         }
 
@@ -131,21 +131,21 @@ namespace ModeSwitch
             {
                 switch (error.Code)
                 {
-                    case "overlay_not_available": return new NvidiaResult("请在 NVIDIA App 中开启游戏内覆盖", true);
-                    case "access_level_restricted": return new NvidiaResult("NVIDIA App 的连接权限仅允许读取，请在应用连接中授予控制权限", true);
-                    case "service_disabled": return new NvidiaResult("请在 NVIDIA App 中开启 AI 代理和应用连接", true);
-                    case "overlay_timeout": return new NvidiaResult("NVIDIA 覆盖层未及时响应", true);
-                    case "overlay_command_failed": return new NvidiaResult("NVIDIA 覆盖层未应用此设置", true);
-                    case "invalid_params": return new NvidiaResult("此 NVIDIA App 版本不接受该设置");
-                    case "unsupported_capture_action": return new NvidiaResult("此 NVIDIA App 版本不支持该即时重放操作");
-                    case "pipe_only": return new NvidiaResult("NVIDIA App 未提供本机 HTTP 连接", true);
-                    case "auth": return new NvidiaResult("NVIDIA App 拒绝了连接，请检查应用连接权限", true);
+                    case "overlay_not_available": return new NvidiaResult(L.T("请在 NVIDIA App 中开启游戏内覆盖", "Enable the in-game overlay in the NVIDIA app"), true);
+                    case "access_level_restricted": return new NvidiaResult(L.T("NVIDIA App 的连接权限仅允许读取，请在应用连接中授予控制权限", "Grant control permission in NVIDIA app connections"), true);
+                    case "service_disabled": return new NvidiaResult(L.T("请在 NVIDIA App 中开启 AI 代理和应用连接", "Enable AI Agents and App Connections in the NVIDIA app"), true);
+                    case "overlay_timeout": return new NvidiaResult(L.T("NVIDIA 覆盖层未及时响应", "The NVIDIA overlay timed out"), true);
+                    case "overlay_command_failed": return new NvidiaResult(L.T("NVIDIA 覆盖层未应用此设置", "The NVIDIA overlay did not apply the setting"), true);
+                    case "invalid_params": return new NvidiaResult(L.T("此 NVIDIA App 版本不接受该设置", "This NVIDIA app version does not accept the setting"));
+                    case "unsupported_capture_action": return new NvidiaResult(L.T("此 NVIDIA App 版本不支持该即时重放操作", "This NVIDIA app version does not support that Instant Replay action"));
+                    case "pipe_only": return new NvidiaResult(L.T("NVIDIA App 未提供本机 HTTP 连接", "The NVIDIA app does not expose a local HTTP connection"), true);
+                    case "auth": return new NvidiaResult(L.T("NVIDIA App 拒绝了连接，请检查应用连接权限", "The NVIDIA app refused the connection. Check app connection permissions."), true);
                 }
             }
             if (ex is OperationCanceledException || ex is HttpRequestException || ex is IOException || ex is WebException)
-                return new NvidiaResult("连接未就绪 · 请检查 NVIDIA App 的 AI 代理和应用连接", true);
-            if (ex is UnauthorizedAccessException) return new NvidiaResult("无法读取 NVIDIA App 的本机连接配置", true);
-            return new NvidiaResult("NVIDIA App 未确认此设置，请检查版本和覆盖层状态", true);
+                return new NvidiaResult(L.T("连接未就绪 · 请检查 NVIDIA App 的 AI 代理和应用连接", "Connection not ready. Check AI Agents and App Connections in the NVIDIA app."), true);
+            if (ex is UnauthorizedAccessException) return new NvidiaResult(L.T("无法读取 NVIDIA App 的本机连接配置", "Could not read the NVIDIA app's local connection settings"), true);
+            return new NvidiaResult(L.T("NVIDIA App 未确认此设置，请检查版本和覆盖层状态", "The NVIDIA app did not confirm this setting. Check the version and overlay state."), true);
         }
 
         private static Mcp Create()
@@ -200,7 +200,7 @@ namespace ModeSwitch
 
             internal async Task Connect()
             {
-                var init = await Request("initialize", new { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = new { name = "ModeSwitch", version = "1.3.0" } });
+                var init = await Request("initialize", new { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = new { name = "ModeSwitch", version = "1.4.0" } });
                 protocol = Get(init, "protocolVersion") as string;
                 if (String.IsNullOrEmpty(protocol)) throw new McpException("protocol");
                 await Exchange(HttpMethod.Post, new { jsonrpc = "2.0", method = "notifications/initialized" }, null);

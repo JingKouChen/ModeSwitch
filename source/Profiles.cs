@@ -53,6 +53,13 @@ namespace ModeSwitch
         public ExitAction AfterRules { get; set; }
         public bool AutoSwitch { get; set; }
         public bool ShowRuleNotifications { get; set; }
+        public DisplayLanguage Language { get; set; }
+        public bool ShowPopups { get; set; }
+        public bool ShowDiscoveryPopup { get; set; }
+        public bool ShowManualPopup { get; set; }
+        public bool ShowUpdatePopup { get; set; }
+        public bool ShowErrorPopup { get; set; }
+        public bool ShowInformationPopup { get; set; }
         public ToastCorner NotificationCorner { get; set; }
         public bool AutoUpdate { get; set; }
         public bool DiscoverGames { get; set; }
@@ -67,6 +74,7 @@ namespace ModeSwitch
             DiscoverGames = true;
             IgnoredGames = new List<string>();
             ShowRuleNotifications = true;
+            ShowPopups = ShowDiscoveryPopup = ShowManualPopup = ShowUpdatePopup = ShowErrorPopup = ShowInformationPopup = true;
             Daily = new Profile();
             Game = new Profile();
             Rules = new List<ProgramRule>();
@@ -79,27 +87,28 @@ namespace ModeSwitch
     {
         internal static readonly string Location = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModeSwitch", "settings.json");
 
-        internal static Configuration Load(out string notice)
+        internal static Configuration Load(out string notice, string path=null)
         {
+            path=path??Location;
             notice = null;
-            if (!File.Exists(Location)) return new Configuration();
+            if (!File.Exists(path)) return new Configuration();
             try
             {
-                return Read(Location);
+                return Read(path);
             }
             catch (Exception ex)
             {
                 if (!IsConfigurationError(ex)) throw;
                 try
                 {
-                    Configuration backup = Read(Location + ".bak");
-                    notice = "配置文件无法读取，已加载上次保存的副本。";
+                    Configuration backup = Read(path + ".bak");
+                    notice = L.T("配置文件无法读取，已加载上次保存的副本。", "Could not read settings. Loaded the last saved backup.");
                     return backup;
                 }
                 catch (Exception backupError)
                 {
                     if (!IsConfigurationError(backupError)) throw;
-                    notice = "配置文件无法读取，已加载初始设置。";
+                    notice = L.T("配置文件无法读取，已加载初始设置。", "Could not read settings. Loaded defaults.");
                     return new Configuration();
                 }
             }
@@ -122,8 +131,8 @@ namespace ModeSwitch
         {
             if (data == null || !Valid(data.Daily) || !Valid(data.Game) || data.Rules == null ||
                 !Enum.IsDefined(typeof(Mode), data.ManualMode) || !Enum.IsDefined(typeof(ExitAction), data.AfterRules) ||
-                !Enum.IsDefined(typeof(ToastCorner), data.NotificationCorner))
-                throw new InvalidDataException("模式或全局设置无效。");
+                !Enum.IsDefined(typeof(ToastCorner), data.NotificationCorner) || !Enum.IsDefined(typeof(DisplayLanguage),data.Language))
+                throw new InvalidDataException(L.T("模式或全局设置无效。", "Invalid profile or global settings."));
             if (data.IgnoredGames == null) data.IgnoredGames = new List<string>();
             data.IgnoredGames = data.IgnoredGames.Where(x => !String.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             ValidateRules(data.Rules);
@@ -131,7 +140,7 @@ namespace ModeSwitch
 
         internal static void ValidateRules(List<ProgramRule> rules)
         {
-            if (rules == null) throw new InvalidDataException("文件缺少规则列表。");
+            if (rules == null) throw new InvalidDataException(L.T("文件缺少规则列表。", "The file has no rule list."));
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (ProgramRule rule in rules)
             {
@@ -139,20 +148,21 @@ namespace ModeSwitch
                     String.IsNullOrWhiteSpace(rule.Executable) || rule.Executable.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                     !rule.Executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(Trigger), rule.Trigger) ||
                     !Enum.IsDefined(typeof(ModeSource), rule.Source) || !Enum.IsDefined(typeof(ProcessExit), rule.OnExit))
-                    throw new InvalidDataException("规则无效或包含重复的规则标识。");
+                    throw new InvalidDataException(L.T("规则无效或包含重复的规则标识。", "Invalid rules or duplicate rule IDs."));
             }
         }
 
         private static bool Valid(Profile profile)
         { return profile != null && Enum.IsDefined(typeof(Setting), profile.Statistics) && Enum.IsDefined(typeof(Setting), profile.Replay); }
 
-        internal static void Save(Configuration configuration)
+        internal static void Save(Configuration configuration, string path=null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Location));
-            string temporary = Location + ".tmp";
+            path=path??Location;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temporary = path + ".tmp";
             File.WriteAllText(temporary, new JavaScriptSerializer().Serialize(configuration), new UTF8Encoding(false));
-            if (File.Exists(Location)) File.Replace(temporary, Location, Location + ".bak");
-            else File.Move(temporary, Location);
+            if (File.Exists(path)) File.Replace(temporary, path, path + ".bak");
+            else File.Move(temporary, path);
         }
     }
 
@@ -181,6 +191,11 @@ namespace ModeSwitch
         private ProgramRule appliedRule;
         private bool restingAfterRule;
         private ProcessExit exitPolicy;
+
+        internal void ResumeEditedRule(string id)
+        {
+            if(suppressed==id) suppressed=null;
+        }
 
         internal void SetMatch(Configuration config, ProgramRule match, ISet<string> running)
         {

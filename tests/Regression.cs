@@ -10,6 +10,59 @@ using ModeSwitch;
 
 internal static class Regression
 {
+    static void CheckRunningEdit(string root)
+    {
+        string file=Path.Combine(root,"settings.json");
+        var preferences=new Configuration {AutoSwitch=true,ShowPopups=false,DiscoverGames=false,Language=DisplayLanguage.English};
+        ConfigFile.Save(preferences,file);
+        var initial=WindowsProcesses.RunningNames();
+        Check(initial.Length>0,"Windows returns live program names");
+        string exe=initial.First(n=>n.EndsWith(".exe",StringComparison.OrdinalIgnoreCase));
+        var rule=ProgramRule.Create();
+        rule.Executable=rule.Name=exe;
+        rule.Trigger=Trigger.Running;
+        using(var window=new MainWindow(false,file))
+        {
+            window.CreateControl();
+            Check(window.Text=="ModeSwitch" && All(window).OfType<Button>().Any(x=>x.Text=="Running programs"),"stored English language used by main window");
+            using(var picker=new RunningPrograms(preferences.Rules))
+            {
+                var list=All(picker).OfType<ListBox>().Single();
+                Check(list.Items.Contains(exe),"live process is available in running-program picker");
+                All(picker).OfType<TextBox>().Single().Text="no-match-!!!";
+                Check(list.Items.Count==0,"running-program search filters the list");
+            }
+            var save=typeof(MainWindow).GetMethod("CommitRule",BindingFlags.NonPublic|BindingFlags.Instance);
+            save.Invoke(window,new object[]{rule});
+            var state=(RuleEngine)typeof(MainWindow).GetField("engine",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(window);
+            Check(state.Current.Rule==rule && state.Current.Mode==Mode.Game,"saving a live process rule applies it immediately");
+            string info;
+            var saved=ConfigFile.Load(out info,file);
+            Check(saved.Rules.Count==1 && saved.Rules[0].Id==rule.Id && saved.Rules[0].Executable==exe,"saved live rule appears in persistent rules");
+            var edit=ProgramRule.Create();
+            edit.Id=rule.Id; edit.Executable=edit.Name=exe; edit.Source=ModeSource.Daily;
+            save.Invoke(window,new object[]{edit});
+            Check(state.Current.Rule==edit && state.Current.Mode==Mode.Daily && ConfigFile.Load(out info,file).Rules.Count==1,
+                "editing the same running rule changes its active mode without a duplicate");
+            var alternate=ProgramRule.Create();
+            var merged=MainWindow.WithRule(new List<ProgramRule>{rule,alternate},edit);
+            Check(merged[0]==edit && merged[1]==alternate,"editing preserves original rule priority");
+            bool confirmed=false;
+            Notices.Confirm(window,NoticeKind.Manual,"Confirm switch","Switch modes?",()=>confirmed=true);
+            Check(Notices.HasInline(window) && !confirmed,"popup master switch requires inline confirmation");
+            window.Show();
+            All(window).OfType<Button>().Single(b=>b.Text=="Confirm").PerformClick();
+            Check(confirmed && !Notices.HasInline(window),"inline confirmation applies action");
+            using(var settings=new GeneralWindow(saved))
+            {
+                Check(All(settings).OfType<ComboBox>().Any(c=>c.Items.Contains("English")),"settings include language selection");
+                Check(All(settings).OfType<CheckBox>().Any(c=>c.Text=="Automatically discover unconfigured games"),"automatic discovery has a separate switch");
+                Check(All(settings).OfType<CheckBox>().Any(c=>c.Text=="Show pop-ups"),"settings include popup master switch");
+            }
+        }
+        Notices.Preferences=null;
+        L.Use(DisplayLanguage.Chinese);
+    }
     static void Check(bool pass,string label)
     { if(!pass) throw new Exception(label); Console.WriteLine("PASS "+label); }
     static void Reject(Action action,string label)
@@ -21,6 +74,7 @@ internal static class Regression
 
     [STAThread] static void Main(string[] args)
     {
+        L.Use(DisplayLanguage.Chinese);
         string root=args[0], future=args[1], setup=args[2];
         Directory.CreateDirectory(root);
         // This test assembly runs in .NET Framework. Redirect the staging directory into the fixture.
@@ -93,5 +147,6 @@ internal static class Regression
         release.prerelease=true;
         Reject(()=>GitHubUpdate.FindAsset(release,out number),"exclude prereleases");
         Check(!Directory.EnumerateFiles(UpdatePackage.Folder).Any(),"staged packages cleaned");
+        CheckRunningEdit(root);
     }
 }

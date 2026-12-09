@@ -1,3 +1,4 @@
+using ModeSwitch;
 using System;
 using System.Drawing;
 using System.IO;
@@ -18,7 +19,7 @@ namespace ModeSwitchInstaller
         {
             this.previous = previous;
             this.install = install;
-            Text = "安装 ModeSwitch " + version.ToString(3);
+            Text = L.T("安装 ModeSwitch ", "Install ModeSwitch ") + version.ToString(3);
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -28,22 +29,22 @@ namespace ModeSwitchInstaller
             AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(580, 208);
 
-            var label = new Label { Text = "安装文件夹", AutoSize = true, Location = new Point(20, 18) };
+            var label = new Label { Text = L.T("安装文件夹", "Installation folder"), AutoSize = true, Location = new Point(20, 18) };
             folder.SetBounds(20, 44, 442, 28);
             folder.AccessibleName = label.Text;
             folder.Text = previous == null ? InstallPaths.DefaultFolder : previous.Folder;
-            browse.Text = "浏览…";
+            browse.Text = L.T("浏览…", "Browse…");
             browse.SetBounds(472, 42, 88, 29);
             browse.Click += ChooseFolder;
 
             var hint = new Label { Location = new Point(20, 84), Size = new Size(540, 64) };
             hint.Text = previous == null
-                ? "可以输入新路径，也可以浏览已有文件夹。程序会直接安装到所选位置。"
-                : "已填入当前安装位置。保留路径可原地更新；选择其他文件夹可迁移程序。已有模式和进程规则都会保留。";
-            apply.Text = "安装到此位置";
+                ? L.T("可以输入新路径，也可以浏览已有文件夹。程序会直接安装到所选位置。", "Enter a path or browse for an existing folder. The app will install directly there.")
+                : L.T("已填入当前安装位置。保留路径可原地更新；选择其他文件夹可迁移程序。已有模式和进程规则都会保留。", "The current installation folder is filled in. Keep it to upgrade in place, or select a new folder to move the app. Your profiles and rules are kept.");
+            apply.Text = L.T("安装到此位置", "Install here");
             apply.SetBounds(323, 160, 135, 32);
             apply.Click += Apply;
-            var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel };
+            var cancel = new Button { Text = L.T("取消", "Cancel"), DialogResult = DialogResult.Cancel };
             cancel.SetBounds(472, 160, 88, 32);
             Controls.AddRange(new Control[] { label, folder, browse, hint, apply, cancel });
             AcceptButton = apply;
@@ -55,7 +56,7 @@ namespace ModeSwitchInstaller
         {
             using (var picker = new FolderBrowserDialog())
             {
-                picker.Description = "选择 ModeSwitch 的安装文件夹";
+                picker.Description = L.T("选择 ModeSwitch 的安装文件夹", "Select the ModeSwitch installation folder");
                 picker.ShowNewFolderButton = true;
                 try
                 {
@@ -86,9 +87,9 @@ namespace ModeSwitchInstaller
             catch (Exception ex)
             {
                 string reason = ex is UnauthorizedAccessException
-                    ? "当前 Windows 账户无法写入所需位置。请检查文件夹权限或选择有写入权限的文件夹。\r\n\r\n" + ex.Message
+                    ? L.T("当前 Windows 账户无法写入所需位置。请检查文件夹权限或选择有写入权限的文件夹。\r\n\r\n", "Windows could not write to this folder. Choose a writable location.\r\n\r\n") + ex.Message
                     : ex.Message;
-                MessageBox.Show(this, reason, "安装未完成", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, reason, L.T("安装未完成", "Installation incomplete"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 folder.Focus();
             }
             finally { UseWaitCursor = false; }

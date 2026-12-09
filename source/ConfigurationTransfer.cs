@@ -22,7 +22,7 @@ namespace ModeSwitch
             if (root.TryGetValue("Format", out format))
                 root = RequireSection(root, SettingsFormat, "Configuration") as Dictionary<string, object>;
             if (root == null || !root.ContainsKey("Daily") || !root.ContainsKey("Game") || !root.ContainsKey("Rules"))
-                throw new InvalidDataException("文件缺少模式或规则。");
+                throw new InvalidDataException(L.T("文件缺少模式或规则。", "The file is missing profiles or rules."));
             var config = json.ConvertToType<Configuration>(root);
             ConfigFile.Validate(config);
             return config;
@@ -64,11 +64,11 @@ namespace ModeSwitch
         {
             using (var stream = File.OpenRead(path))
             {
-                if (stream.Length > MaxBytes) throw new InvalidDataException("文件超过 2 MB。");
+                if (stream.Length > MaxBytes) throw new InvalidDataException(L.T("文件超过 2 MB。", "The file exceeds 2 MB."));
                 using (var reader = new StreamReader(stream, new UTF8Encoding(false, true), true))
                 {
                     var root = json.DeserializeObject(reader.ReadToEnd()) as Dictionary<string, object>;
-                    if (root == null) throw new InvalidDataException("请选择 ModeSwitch 导出的 JSON 文件。");
+                    if (root == null) throw new InvalidDataException(L.T("请选择 ModeSwitch 导出的 JSON 文件。", "Choose a JSON file exported by ModeSwitch."));
                     return root;
                 }
             }
@@ -78,17 +78,17 @@ namespace ModeSwitch
         {
             object actualFormat, version, data;
             if (!root.TryGetValue("Format", out actualFormat) || !Object.Equals(actualFormat, format))
-                throw new InvalidDataException("请选择对应的 ModeSwitch 文件。完整配置和规则文件有各自的导入入口。");
+                throw new InvalidDataException(L.T("请选择对应的 ModeSwitch 文件。完整配置和规则文件有各自的导入入口。", "Choose the corresponding ModeSwitch file. Rules and full settings have separate import options."));
             if (!root.TryGetValue("Version", out version) || !Object.Equals(version, Schema))
-                throw new InvalidDataException("此版本无法读取该文件格式。");
-            if (!root.TryGetValue(section, out data) || data == null) throw new InvalidDataException("文件缺少所需数据。");
+                throw new InvalidDataException(L.T("此版本无法读取该文件格式。", "This version cannot read that file format."));
+            if (!root.TryGetValue(section, out data) || data == null) throw new InvalidDataException(L.T("文件缺少所需数据。", "The file is missing required data."));
             return data;
         }
 
         private static void Write(string path, object data)
         {
             var bytes = new UTF8Encoding(false).GetBytes(Serializer().Serialize(data));
-            if (bytes.Length > MaxBytes) throw new InvalidDataException("导出文件超过 2 MB。");
+            if (bytes.Length > MaxBytes) throw new InvalidDataException(L.T("导出文件超过 2 MB。", "The export exceeds 2 MB."));
             string temporary = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
@@ -102,7 +102,7 @@ namespace ModeSwitch
 
     internal static class TransferDialog
     {
-        private const string Filter = "JSON 文件 (*.json)|*.json";
+        private static string Filter { get { return L.T("JSON 文件 (*.json)|*.json", "JSON files (*.json)|*.json"); } }
 
         internal static T Import<T>(IWin32Window owner, string title, Func<string, T> read) where T : class
         {
@@ -113,7 +113,7 @@ namespace ModeSwitch
                 catch (Exception ex)
                 {
                     if (!IsFileError(ex)) throw;
-                    MessageBox.Show(owner, "无法导入该文件。\r\n" + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Notices.Report(owner,NoticeKind.Error,title,L.T("无法导入该文件。\r\n", "Could not import the file.\r\n") + ex.Message);
                     return null;
                 }
             }
@@ -132,14 +132,14 @@ namespace ModeSwitch
                     if (String.Equals(destination, settings, StringComparison.OrdinalIgnoreCase) ||
                         String.Equals(destination, settings + ".bak", StringComparison.OrdinalIgnoreCase) ||
                         String.Equals(destination, settings + ".tmp", StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("请选择另一个位置，当前配置文件由软件管理。");
+                        throw new InvalidDataException(L.T("请选择另一个位置，当前配置文件由软件管理。", "Choose a different location. ModeSwitch manages the settings file."));
                     write(dialog.FileName);
-                    MessageBox.Show(owner, "已保存到\r\n" + dialog.FileName, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    Notices.Report(owner,NoticeKind.Information,title,L.T("已保存到\r\n", "Saved to\r\n") + dialog.FileName);
                 }
                 catch (Exception ex)
                 {
                     if (!IsFileError(ex)) throw;
-                    MessageBox.Show(owner, "无法保存该文件。\r\n" + ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Notices.Report(owner,NoticeKind.Error,title,L.T("无法保存该文件。\r\n", "Could not save the file.\r\n") + ex.Message);
                 }
             }
         }
