@@ -1,0 +1,40 @@
+name: Publish Windows installer
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: modeswitch-release
+  cancel-in-progress: false
+jobs:
+  build-test-release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, verify and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a three-part version' }
+          $name = "ModeSwitch-Setup-$version-x64.exe"
+          $file = Join-Path $env:RUNNER_TEMP $name
+          ./installer/Build-Setup.ps1 -OutputPath $file
+          if ((Get-Item $file).VersionInfo.FileVersion -ne "$version.0") { throw 'Installer version mismatch' }
+          $release = [Reflection.Assembly]::LoadFile($file)
+          $payload = $release.GetManifestResourceStream('ModeSwitch.exe')
+          $memory = New-Object IO.MemoryStream
+          try {
+            $payload.CopyTo($memory)
+            if ([Reflection.Assembly]::Load($memory.ToArray()).GetName().Version.ToString() -ne "$version.0") { throw 'App version mismatch' }
+          } finally { $memory.Dispose(); $payload.Dispose() }
+          ./tests/Run.ps1 -Installer $file
+          gh release view "v$version" *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "v$version already exists"; exit 0 }
+          gh release create "v$version" $file --target $env:GITHUB_SHA --title "ModeSwitch $version" --generate-notes --latest
+          if ($LASTEXITCODE) { throw 'GitHub release creation failed' }
